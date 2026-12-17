@@ -46,6 +46,7 @@ using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using AvaloniaCanvas = Avalonia.Controls.Canvas;
 using DrawingColor = System.Drawing.Color;
@@ -150,8 +151,43 @@ public partial class RegionCaptureWindow : Window
         }
 
         ConfigureInitialPixelBounds();
+        ApplyToolWindowStyle();
         Show();
         return _completionSource.Task;
+    }
+
+    // Desktop shells treat a focused full-screen window as a fullscreen app: Winarchy hides its
+    // top bar under one and shows it again only on its next poll after the overlay closes.
+    // Tool windows are overlays to them. Avalonia rewrites the extended styles when it shows
+    // the window, so the hook keeps the flag through every later change.
+    private void ApplyToolWindowStyle()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        IntPtr handle = TryGetPlatformHandle()?.Handle ?? IntPtr.Zero;
+        if (handle != IntPtr.Zero)
+        {
+            Win32Properties.AddWndProcHookCallback(this, KeepToolWindowStyle);
+            WindowInfo info = new(handle);
+            info.ExStyle |= WindowStyles.WS_EX_TOOLWINDOW;
+        }
+    }
+
+    private static IntPtr KeepToolWindowStyle(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        const uint WM_STYLECHANGING = 0x007C;
+        const int StyleNewOffset = 4; // STYLESTRUCT.styleNew
+
+        if (msg == WM_STYLECHANGING && wParam.ToInt64() == NativeConstants.GWL_EXSTYLE)
+        {
+            int style = Marshal.ReadInt32(lParam, StyleNewOffset);
+            Marshal.WriteInt32(lParam, StyleNewOffset, style | (int)WindowStyles.WS_EX_TOOLWINDOW);
+        }
+
+        return IntPtr.Zero;
     }
 
     // Hand focus back while this window still holds it. Otherwise Windows activates the next
