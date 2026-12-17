@@ -109,6 +109,7 @@ public partial class RegionCaptureWindow : Window
     private bool _workspaceOwnsScreenshot;
     private bool _closing;
     private Exception? _startupException;
+    private IntPtr _previousForegroundWindow;
 
     public RegionCaptureWindow()
     {
@@ -143,9 +144,27 @@ public partial class RegionCaptureWindow : Window
             throw new InvalidOperationException("A capture request is required.");
         }
 
+        if (OperatingSystem.IsWindows())
+        {
+            _previousForegroundWindow = NativeMethods.GetForegroundWindow();
+        }
+
         ConfigureInitialPixelBounds();
         Show();
         return _completionSource.Task;
+    }
+
+    // Hand focus back while this window still holds it. Otherwise Windows activates the next
+    // window in z-order when the overlay closes, and a tiling window manager follows that focus.
+    protected override void OnClosing(WindowClosingEventArgs e)
+    {
+        base.OnClosing(e);
+
+        if (!e.Cancel && OperatingSystem.IsWindows() && _previousForegroundWindow != IntPtr.Zero &&
+            NativeMethods.IsWindowVisible(_previousForegroundWindow))
+        {
+            NativeMethods.SetForegroundWindow(_previousForegroundWindow);
+        }
     }
 
     protected override void OnClosed(EventArgs e)

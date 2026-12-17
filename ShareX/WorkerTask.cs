@@ -751,7 +751,11 @@ namespace ShareX
                     }
                 }
 
-                if (Info.TaskSettings.AfterCaptureJob.HasFlag(AfterCaptureTasks.CopyFileToClipboard))
+                // A screen recording has no in-memory image, so "copy image" copies the recorded file itself.
+                bool copyRecording = Info.Job == TaskJob.Job && Image == null &&
+                    Info.TaskSettings.AfterCaptureJob.HasFlag(AfterCaptureTasks.CopyImageToClipboard);
+
+                if (copyRecording || Info.TaskSettings.AfterCaptureJob.HasFlag(AfterCaptureTasks.CopyFileToClipboard))
                 {
                     ClipboardHelpers.CopyFile(Info.FilePath);
                 }
